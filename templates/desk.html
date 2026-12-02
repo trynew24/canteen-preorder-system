@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Collecting desk · CPT Canteen{% endblock %}
+{% block content %}
+<section class="panel">
+  <h3>Verify pickup &amp; hand over</h3>
+  <p class="muted">Scan the student's QR pass or type the order ID. Only orders marked ready by the kitchen can be handed over.</p>
+  <form id="verify-form" class="verify">
+    <input id="verify-token" placeholder="CPT-1004-9F3A21BC or ORD-1004" autocomplete="off" required autofocus>
+    <button class="btn btn-primary" type="submit">Verify and hand over</button>
+  </form>
+  <div id="verify-result" class="verify-result" aria-live="polite"></div>
+</section>
+
+<section class="orders-section">
+  <div class="section-head"><h2>Ready for pickup</h2><span class="muted" id="desk-updated"></span></div>
+  <div id="desk-ready" class="order-list"></div>
+</section>
+
+<section class="orders-section">
+  <div class="section-head"><h2>Recently picked up</h2></div>
+  <div id="desk-picked" class="order-list"></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/desk.js') }}"></script>{% endblock %}
