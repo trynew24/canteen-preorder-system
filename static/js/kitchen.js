@@ -5,7 +5,7 @@ function orderCard(o) {
   const n = NEXT[o.status];
   return `<article class="order">
     <div class="order-head"><span class="order-id">${esc(o.order_id)}</span>${statusBadge(o.status)}</div>
-    <div class="muted">${esc(o.student_name)} · ${esc(o.slot)}</div>
+    <div class="muted">${esc(o.student_name)} · ${esc(o.slot)} · <strong>${esc(o.pickup_desk)}</strong></div>
     <ul>${o.items.map((i) => `<li>${i.quantity} × ${esc(i.dish_name)}</li>`).join("")}</ul>
     ${n ? `<div class="order-actions"><button class="btn ${o.status === "ready" ? "btn-quiet" : "btn-primary"} btn-sm"
       data-order="${esc(o.order_id)}" data-to="${n[0]}">${n[1]}</button></div>` : ""}

@@ -3,7 +3,7 @@ const $d = (id) => document.getElementById(id);
 function deskCard(o, canHandOver) {
   return `<article class="order">
     <div class="order-head"><span class="order-id">${esc(o.order_id)}</span>${statusBadge(o.status)}</div>
-    <div class="muted">${esc(o.student_name)} (${esc(o.login_id)}) · ${esc(o.slot)} (${esc(o.slot_date)})</div>
+    <div class="muted">${esc(o.student_name)} (${esc(o.login_id)}) · ${esc(o.slot)} (${esc(o.slot_date)}) · <strong>${esc(o.pickup_desk)}</strong></div>
     <ul>${o.items.map((i) => `<li>${i.quantity} × ${esc(i.dish_name)}</li>`).join("")}</ul>
     ${canHandOver ? `<div class="order-actions"><button class="btn btn-primary btn-sm" type="button" data-handover="${esc(o.order_id)}">Mark picked up</button></div>` : ""}
   </article>`;

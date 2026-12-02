@@ -142,8 +142,8 @@ def get_settings(con):
     row = con.execute("SELECT * FROM canteen_settings WHERE id=1").fetchone()
     if row is None:
         con.execute(
-            "INSERT INTO canteen_settings (id, afternoon_start, afternoon_end, slot_minutes, default_max_orders, enforce_cutoff)"
-            " VALUES (1, '12:00', '14:30', 15, 15, 1)"
+            "INSERT INTO canteen_settings (id, order_start, order_end, kitchen_open, afternoon_start, afternoon_end, slot_minutes, default_max_orders, enforce_cutoff)"
+            " VALUES (1, '09:00', '12:00', '10:30', '12:20', '13:00', 10, 15, 1)"
         )
         row = con.execute("SELECT * FROM canteen_settings WHERE id=1").fetchone()
     return row
@@ -153,8 +153,21 @@ def format_time_12h(hhmm):
     return datetime.strptime(hhmm, "%H:%M").strftime("%I:%M %p").lstrip("0")
 
 
+def ordering_window_open(settings):
+    if not settings["enforce_cutoff"]:
+        return True
+    now_hhmm = datetime.now().strftime("%H:%M")
+    return settings["order_start"] <= now_hhmm <= settings["order_end"]
+
+
 def schedule_json(settings):
     return {
+        "order_start": settings["order_start"],
+        "order_end": settings["order_end"],
+        "order_start_label": format_time_12h(settings["order_start"]),
+        "order_end_label": format_time_12h(settings["order_end"]),
+        "kitchen_open": settings["kitchen_open"],
+        "kitchen_open_label": format_time_12h(settings["kitchen_open"]),
         "afternoon_start": settings["afternoon_start"],
         "afternoon_end": settings["afternoon_end"],
         "start_label": format_time_12h(settings["afternoon_start"]),
@@ -162,6 +175,7 @@ def schedule_json(settings):
         "slot_minutes": settings["slot_minutes"],
         "default_max_orders": settings["default_max_orders"],
         "enforce_cutoff": bool(settings["enforce_cutoff"]),
+        "is_order_open": ordering_window_open(settings),
     }
 
 
@@ -287,7 +301,8 @@ def fetch_orders(where="1=1", params=(), order="o.created_at DESC"):
              "start_time": r["start_time"], "end_time": r["end_time"],
              "student_name": r["student_name"], "login_id": r["login_id"],
              "total_amount": r["total_amount"], "payment_method": r["payment_method"], "status": r["status"],
-             "qr_token": r["qr_token"], "created_at": r["created_at"], "collected_at": r["collected_at"],
+             "qr_token": r["qr_token"], "pickup_desk": r["pickup_desk"],
+             "created_at": r["created_at"], "collected_at": r["collected_at"],
              "items": by_order.get(r["order_id"], [])} for r in rows]
 
 
@@ -492,7 +507,10 @@ def api_slots():
                 continue
         out.append(slot_json(r, settings))
     has_active_today = any(s["is_bookable"] for s in out)
-    return jsonify(slots=out, schedule=schedule_json(settings), has_active_today=has_active_today, today=today)
+    return jsonify(
+        slots=out, schedule=schedule_json(settings),
+        has_active_today=has_active_today, order_open=ordering_window_open(settings), today=today
+    )
 
 
 @app.post("/api/wallet/topup")
@@ -526,6 +544,12 @@ def api_place_order():
     con.execute("BEGIN IMMEDIATE")        # take the write lock: check-and-update is atomic
     try:
         settings = get_settings(con)
+        if not ordering_window_open(settings):
+            raise ApiError(
+                "Orders are accepted from %s to %s only."
+                % (format_time_12h(settings["order_start"]), format_time_12h(settings["order_end"])),
+                409,
+            )
         slot = con.execute("SELECT * FROM time_slots WHERE id=?", (time_slot_id,)).fetchone()
         if slot is None:
             raise ApiError("That pickup slot does not exist.", 404)
@@ -573,10 +597,11 @@ def api_place_order():
         n = con.execute("SELECT COALESCE(MAX(CAST(SUBSTR(order_id,5) AS INTEGER)),1000)+1 FROM orders").fetchone()[0]
         order_id = "ORD-%d" % n
         qr_token = "CPT-%d-%s" % (n, secrets.token_hex(4).upper())
+        pickup_desk = "Desk %d" % (((n - 1001) % 20) + 1)
         con.execute("INSERT INTO orders (order_id,user_id,time_slot_id,total_amount,payment_method,payment_ref,"
-                    "status,qr_token,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    "status,qr_token,pickup_desk,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (order_id, g.user["user_id"], time_slot_id, total, method, payment_ref, "pending", qr_token,
-                     db.now_iso()))
+                     pickup_desk, db.now_iso()))
         for m, qty in priced:
             con.execute("INSERT INTO order_items (order_id,item_id,dish_name,quantity,unit_price) VALUES (?,?,?,?,?)",
                         (order_id, m["item_id"], m["dish_name"], qty, m["price"]))
@@ -1015,6 +1040,7 @@ def api_admin_slots_generate():
     con = db.get_db()
     settings = get_settings(con)
     today = db.today_iso()
+    now_hhmm = datetime.now().strftime("%H:%M")
     pairs = db.generate_afternoon_slots(
         settings["afternoon_start"], settings["afternoon_end"], settings["slot_minutes"]
     )
@@ -1022,8 +1048,8 @@ def api_admin_slots_generate():
     for s, e in pairs:
         cur = con.execute(
             "INSERT OR IGNORE INTO time_slots (slot_date, start_time, end_time, max_orders, is_active)"
-            " VALUES (?,?,?,?,1)",
-            (today, s, e, settings["default_max_orders"]),
+            " VALUES (?,?,?,?,?)",
+            (today, s, e, settings["default_max_orders"], 0 if e <= now_hhmm else 1),
         )
         created += cur.rowcount
     rows = fetch_slots_with_counts(con, "s.slot_date >= ?", (today,))
@@ -1036,14 +1062,21 @@ def api_admin_settings():
     data = json_body()
     con = db.get_db()
     settings = get_settings(con)
+    order_start = str(data.get("order_start", settings["order_start"])).strip()
+    order_end = str(data.get("order_end", settings["order_end"])).strip()
+    kitchen_open = str(data.get("kitchen_open", settings["kitchen_open"])).strip()
     start = str(data.get("afternoon_start", settings["afternoon_start"])).strip()
     end = str(data.get("afternoon_end", settings["afternoon_end"])).strip()
+    if not _valid_hhmm(order_start) or not _valid_hhmm(order_end) or order_start >= order_end:
+        raise ApiError("Order window start and end times must be valid HH:MM with start < end.")
+    if not _valid_hhmm(kitchen_open):
+        raise ApiError("Kitchen open time must be valid HH:MM.")
     if not _valid_hhmm(start) or not _valid_hhmm(end) or start >= end:
-        raise ApiError("Afternoon start and end times must be valid HH:MM with start < end.")
+        raise ApiError("Distribution start and end times must be valid HH:MM with start < end.")
     enforce = 1 if data.get("enforce_cutoff", settings["enforce_cutoff"]) else 0
     con.execute(
-        "UPDATE canteen_settings SET afternoon_start=?, afternoon_end=?, enforce_cutoff=? WHERE id=1",
-        (start, end, enforce),
+        "UPDATE canteen_settings SET order_start=?, order_end=?, kitchen_open=?, afternoon_start=?, afternoon_end=?, enforce_cutoff=? WHERE id=1",
+        (order_start, order_end, kitchen_open, start, end, enforce),
     )
     updated = get_settings(con)
     today = db.today_iso()

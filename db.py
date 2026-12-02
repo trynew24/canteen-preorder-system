@@ -44,8 +44,8 @@ def init_db(seed=True):
         seed_db(con)
 
 
-def generate_afternoon_slots(start_hhmm="12:00", end_hhmm="14:30", step_mins=15):
-    """Return list of (start_time, end_time) tuples in HH:MM within afternoon hours."""
+def generate_afternoon_slots(start_hhmm="12:20", end_hhmm="13:00", step_mins=10):
+    """Return list of (start_time, end_time) tuples in HH:MM within distribution hours."""
     cur = datetime.strptime(start_hhmm, "%H:%M")
     end = datetime.strptime(end_hhmm, "%H:%M")
     slots = []
@@ -61,8 +61,8 @@ def seed_db(con):
     today = today_iso()
 
     con.execute(
-        "INSERT INTO canteen_settings (id, afternoon_start, afternoon_end, slot_minutes, default_max_orders, enforce_cutoff)"
-        " VALUES (1, '12:00', '14:30', 15, 15, 1)"
+        "INSERT INTO canteen_settings (id, order_start, order_end, kitchen_open, afternoon_start, afternoon_end, slot_minutes, default_max_orders, enforce_cutoff)"
+        " VALUES (1, '09:00', '12:00', '10:30', '12:20', '13:00', 10, 15, 1)"
     )
 
     users = (
@@ -92,7 +92,7 @@ def seed_db(con):
         "INSERT INTO menu_items (dish_name,category,price,prep_mins,stock_qty,is_available,veg,description)"
         " VALUES (?,?,?,?,?,?,?,?)", menu)
 
-    slot_pairs = generate_afternoon_slots("12:00", "14:30", 15)
+    slot_pairs = generate_afternoon_slots("12:20", "13:00", 10)
     con.executemany(
         "INSERT INTO time_slots (slot_date, start_time, end_time, max_orders, is_active) VALUES (?,?,?,?,1)",
         [(today, s, e, 15) for s, e in slot_pairs],

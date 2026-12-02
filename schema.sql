@@ -11,9 +11,12 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE canteen_settings (
   id                 INTEGER PRIMARY KEY CHECK (id = 1),
-  afternoon_start    TEXT NOT NULL DEFAULT '12:00',
-  afternoon_end      TEXT NOT NULL DEFAULT '14:30',
-  slot_minutes       INTEGER NOT NULL DEFAULT 15 CHECK (slot_minutes > 0),
+  order_start        TEXT NOT NULL DEFAULT '09:00',
+  order_end          TEXT NOT NULL DEFAULT '12:00',
+  kitchen_open       TEXT NOT NULL DEFAULT '10:30',
+  afternoon_start    TEXT NOT NULL DEFAULT '12:20',
+  afternoon_end      TEXT NOT NULL DEFAULT '13:00',
+  slot_minutes       INTEGER NOT NULL DEFAULT 10 CHECK (slot_minutes > 0),
   default_max_orders INTEGER NOT NULL DEFAULT 15 CHECK (default_max_orders > 0),
   enforce_cutoff     INTEGER NOT NULL DEFAULT 1
 );
@@ -62,6 +65,7 @@ CREATE TABLE orders (
   status         TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending','preparing','ready','picked_up','cancelled')),
   qr_token       TEXT NOT NULL UNIQUE,
+  pickup_desk    TEXT NOT NULL DEFAULT 'Desk 1',
   created_at     TEXT NOT NULL,
   collected_at   TEXT
 );

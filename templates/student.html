@@ -2,7 +2,9 @@
 {% block title %}Order food · CPT Canteen{% endblock %}
 {% block content %}
 <div class="notice-banner" id="afternoon-banner">
-  <strong>Afternoon Pickup Only ({{ schedule.start_label }} – {{ schedule.end_label }}):</strong> Pre-orders are available exclusively for today's 15-minute afternoon lunch slots.
+  <strong>Order time:</strong> {{ schedule.order_start_label }} – {{ schedule.order_end_label }} only ·
+  <strong>Kitchen opens:</strong> {{ schedule.kitchen_open_label }} ·
+  <strong>Distribution &amp; pickup:</strong> {{ schedule.start_label }} – {{ schedule.end_label }}
 </div>
 <div class="grid-2">
   <section>

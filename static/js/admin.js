@@ -75,11 +75,11 @@ function renderMenu(menu) {
 }
 
 function renderRecent(rows) {
-  $a("recent-table").innerHTML = "<thead><tr><th>Order</th><th>Student</th><th>Date</th><th>Slot</th><th>Total</th><th>Paid by</th><th>Status</th></tr></thead><tbody>" +
+  $a("recent-table").innerHTML = "<thead><tr><th>Order</th><th>Student</th><th>Date</th><th>Slot</th><th>Desk</th><th>Total</th><th>Paid by</th><th>Status</th></tr></thead><tbody>" +
     (rows.length
       ? rows.map((o) => `<tr><td><b>${esc(o.order_id)}</b></td><td>${esc(o.student_name)}</td><td>${esc((o.created_at || o.slot_date || "").slice(0, 10))}</td><td>${esc(o.slot)}</td>
-          <td>₹${o.total_amount}</td><td>${esc(o.payment_method)}</td><td>${statusBadge(o.status)}</td></tr>`).join("")
-      : '<tr><td colspan="7" class="muted">No recent orders.</td></tr>') + "</tbody>";
+          <td>${esc(o.pickup_desk)}</td><td>₹${o.total_amount}</td><td>${esc(o.payment_method)}</td><td>${statusBadge(o.status)}</td></tr>`).join("")
+      : '<tr><td colspan="8" class="muted">No recent orders.</td></tr>') + "</tbody>";
 }
 
 async function refresh() {
@@ -90,8 +90,13 @@ async function refresh() {
     if (!$a("new-slot-date").value) {
       $a("new-slot-date").value = new Date().toISOString().slice(0, 10);
     }
-    const editingSettings = document.activeElement && document.activeElement.matches("#set-start, #set-end, #set-cutoff");
+    const editingSettings = document.activeElement && document.activeElement.matches(
+      "#set-order-start, #set-order-end, #set-kitchen-open, #set-start, #set-end, #set-cutoff"
+    );
     if (!editingSettings && d.settings) {
+      if ($a("set-order-start")) $a("set-order-start").value = d.settings.order_start;
+      if ($a("set-order-end")) $a("set-order-end").value = d.settings.order_end;
+      if ($a("set-kitchen-open")) $a("set-kitchen-open").value = d.settings.kitchen_open;
       $a("set-start").value = d.settings.afternoon_start;
       $a("set-end").value = d.settings.afternoon_end;
       $a("set-cutoff").checked = !!d.settings.enforce_cutoff;
@@ -125,11 +130,14 @@ on("settings-form", "submit", async (e) => {
   e.preventDefault();
   try {
     await api("/api/admin/settings", {
+      order_start: $a("set-order-start").value,
+      order_end: $a("set-order-end").value,
+      kitchen_open: $a("set-kitchen-open").value,
       afternoon_start: $a("set-start").value,
       afternoon_end: $a("set-end").value,
       enforce_cutoff: $a("set-cutoff").checked,
     });
-    toast("Hours saved and 15-min slots generated.");
+    toast("Hours saved and slots generated.");
     refresh();
   } catch (err) { toast(err.message, true); }
 });

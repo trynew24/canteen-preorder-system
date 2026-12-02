@@ -16,11 +16,14 @@
   <section class="panel">
     <h3>Afternoon slots &amp; schedule</h3>
     <form id="settings-form" class="inline-ctrl" style="flex-wrap:wrap;margin-bottom:10px">
-      <label style="margin:0">Start <input id="set-start" type="time" value="12:00" style="width:110px;padding:4px 6px"></label>
-      <label style="margin:0">End <input id="set-end" type="time" value="14:30" style="width:110px;padding:4px 6px"></label>
-      <label class="checkbox" style="margin:0"><input id="set-cutoff" type="checkbox" checked> Enforce cutoff</label>
+      <label style="margin:0">Order <input id="set-order-start" type="time" value="09:00" style="width:105px;padding:4px 6px"></label>
+      <label style="margin:0">to <input id="set-order-end" type="time" value="12:00" style="width:105px;padding:4px 6px"></label>
+      <label style="margin:0">Kitchen <input id="set-kitchen-open" type="time" value="10:30" style="width:105px;padding:4px 6px"></label>
+      <label style="margin:0">Dist. <input id="set-start" type="time" value="12:20" style="width:105px;padding:4px 6px"></label>
+      <label style="margin:0">to <input id="set-end" type="time" value="13:00" style="width:105px;padding:4px 6px"></label>
+      <label class="checkbox" style="margin:0"><input id="set-cutoff" type="checkbox" checked> Enforce window</label>
       <button class="btn btn-quiet btn-sm" type="submit">Save hours</button>
-      <button class="btn btn-primary btn-sm" id="gen-slots-btn" type="button">Generate 0/15 slots</button>
+      <button class="btn btn-primary btn-sm" id="gen-slots-btn" type="button">Generate slots</button>
     </form>
     <form id="add-slot-form" class="inline-ctrl" style="flex-wrap:wrap;margin-bottom:12px">
       <input id="new-slot-date" type="date" required style="padding:4px 6px" aria-label="Slot date">

@@ -77,9 +77,13 @@ async function loadSlots() {
   const noSlotsMsg = $("no-slots-msg");
   const payBtn = $("pay-btn");
 
-  if (!d.slots.length || bookableCount === 0) {
+  if (!d.order_open) {
     noSlotsMsg.classList.remove("hidden");
-    noSlotsMsg.textContent = `No active afternoon pickup slots remain for today (${d.schedule.start_label} – ${d.schedule.end_label}).`;
+    noSlotsMsg.textContent = `Ordering is open from ${d.schedule.order_start_label} to ${d.schedule.order_end_label} only. Distribution is ${d.schedule.start_label} – ${d.schedule.end_label}.`;
+    S.slotId = null;
+  } else if (!d.slots.length || bookableCount === 0) {
+    noSlotsMsg.classList.remove("hidden");
+    noSlotsMsg.textContent = `No active distribution slots remain for today (${d.schedule.start_label} – ${d.schedule.end_label}).`;
     S.slotId = null;
   } else {
     noSlotsMsg.classList.add("hidden");
@@ -89,13 +93,14 @@ async function loadSlots() {
     const pct = Math.round((100 * s.booked_count) / s.max_orders);
     const label = s.is_expired ? "Closed" : s.is_full ? "Full" : `${s.spots_left} spots left`;
     const badgeCls = s.is_full ? "full" : pct >= 80 ? "warn" : "";
-    return `<button type="button" class="slot ${String(s.id) === String(S.slotId) ? "sel" : ""}" data-slot="${esc(s.id)}" ${s.is_bookable ? "" : "disabled"}>
+    const canPick = d.order_open && s.is_bookable;
+    return `<button type="button" class="slot ${String(s.id) === String(S.slotId) ? "sel" : ""}" data-slot="${esc(s.id)}" ${canPick ? "" : "disabled"}>
       <b>${esc(s.start_time)}–${esc(s.end_time)}</b>
       <small>${s.is_full ? '<span class="badge out">Full</span>' : esc(label)}</small>
       <div class="bar"><i class="${badgeCls}" style="width:${Math.min(pct, 100)}%"></i></div></button>`;
   }).join("");
   renderCart();
-  if (bookableCount === 0) payBtn.disabled = true;
+  if (!d.order_open || bookableCount === 0) payBtn.disabled = true;
 }
 
 function setWallet(n) {
@@ -112,7 +117,8 @@ async function loadOrders() {
   $("my-orders").innerHTML = d.orders.length ? d.orders.map((o) => `
     <article class="order">
       <div class="order-head"><span class="order-id">${esc(o.order_id)}</span>${statusBadge(o.status)}</div>
-      <div class="muted">Pickup ${esc(o.slot)} (${esc(o.slot_date)}) · ${esc(o.payment_method)} · ${rupees(o.total_amount)}</div>
+      <div class="muted">Pickup ${esc(o.slot)} (${esc(o.slot_date)}) · <strong>${esc(o.pickup_desk)}</strong> · ${esc(o.payment_method)} · ${rupees(o.total_amount)}</div>
+      ${o.status === "ready" ? `<div class="notice-banner" style="margin:2px 0;padding:6px 10px">Food is ready! Collect from <strong>${esc(o.pickup_desk)}</strong>.</div>` : ""}
       <ul>${o.items.map((i) => `<li>${i.quantity} × ${esc(i.dish_name)}</li>`).join("")}</ul>
       <div class="order-actions">
         ${o.status === "picked_up" || o.status === "cancelled" ? "" : `<button class="btn btn-primary btn-sm" data-qr="${esc(o.order_id)}">Show QR pass</button>`}
@@ -127,8 +133,8 @@ function openQr(orderId) {
   $("qr-title").textContent = "Pickup pass · " + o.order_id;
   $("qr-body").innerHTML = `<img src="/orders/${encodeURIComponent(o.order_id)}/qr.svg" alt="QR code for ${esc(o.order_id)}">
     <div class="token">${esc(o.qr_token)}</div>
-    <div>${statusBadge(o.status)} <span class="muted">Slot ${esc(o.slot)}</span></div>
-    <p class="muted">${o.status === "ready" ? "Your food is ready. Show this code at the counter." : "Show this code at the counter once the order is ready."}</p>`;
+    <div>${statusBadge(o.status)} <span class="muted">Slot ${esc(o.slot)} · <strong>${esc(o.pickup_desk)}</strong></span></div>
+    <p class="muted">${o.status === "ready" ? `Your food is ready! Collect from ${esc(o.pickup_desk)}.` : `When ready, collect from ${esc(o.pickup_desk)} with this QR pass.`}</p>`;
   $("qr-modal").classList.remove("hidden");
 }
 

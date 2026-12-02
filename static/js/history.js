@@ -22,7 +22,8 @@ function renderHistory() {
     ? filtered.map((o) => `
       <article class="order">
         <div class="order-head"><span class="order-id">${esc(o.order_id)}</span>${statusBadge(o.status)}</div>
-        <div class="muted">${esc((o.created_at || o.slot_date || "").slice(0, 10))} · Pickup ${esc(o.slot)} · ${esc(o.payment_method)} · <strong>${rupees(o.total_amount)}</strong></div>
+        <div class="muted">${esc((o.created_at || o.slot_date || "").slice(0, 10))} · Pickup ${esc(o.slot)} · <strong>${esc(o.pickup_desk)}</strong> · ${esc(o.payment_method)} · <strong>${rupees(o.total_amount)}</strong></div>
+        ${o.status === "ready" ? `<div class="notice-banner" style="margin:2px 0;padding:6px 10px">Food is ready! Collect from <strong>${esc(o.pickup_desk)}</strong>.</div>` : ""}
         <ul>${o.items.map((i) => `<li>${i.quantity} × ${esc(i.dish_name)} (${rupees(i.unit_price * i.quantity)})</li>`).join("")}</ul>
         ${o.collected_at ? `<div class="muted">Picked up: ${esc(o.collected_at.replace("T", " "))}</div>` : ""}
         <div class="order-actions">
