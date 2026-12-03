@@ -1,5 +1,6 @@
-"""SQLite helpers: connection handling, schema creation, seed data."""
+"""Database helpers: PostgreSQL (via DATABASE_URL) with local SQLite fallback."""
 import os
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
@@ -17,15 +18,144 @@ def today_iso():
     return date.today().isoformat()
 
 
+def database_url():
+    """Return normalized PostgreSQL URL if DATABASE_URL is set, else None."""
+    url = (os.environ.get("DATABASE_URL") or "").strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url or None
+
+
+def is_postgres():
+    return bool(database_url())
+
+
+class _DualRow:
+    """Row wrapper supporting both dict-key access (row['col']) and positional access (row[0])."""
+
+    def __init__(self, mapping):
+        self._map = dict(mapping)
+        self._vals = tuple(self._map.values())
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._vals[key]
+        return self._map[key]
+
+    def keys(self):
+        return self._map.keys()
+
+    def __iter__(self):
+        return iter(self._vals)
+
+    def __len__(self):
+        return len(self._vals)
+
+
+def _translate_pg_sql(sql):
+    """Translate SQLite-style SQL (? placeholders, BEGIN IMMEDIATE, INSERT OR IGNORE) to PostgreSQL."""
+    s = sql.strip()
+    if s.upper() == "BEGIN IMMEDIATE":
+        return "BEGIN"
+    s = re.sub(r"\bINSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT INTO", s, flags=re.IGNORECASE)
+    if re.search(r"^\s*INSERT\s+INTO\b", s, flags=re.IGNORECASE) and "ON CONFLICT" not in s.upper():
+        if "INSERT OR IGNORE" in sql.upper():
+            s = s.rstrip(";") + " ON CONFLICT DO NOTHING"
+    s = re.sub(r"\bCOLLATE\s+NOCASE\b", "", s, flags=re.IGNORECASE)
+    # Replace ? placeholders outside single-quoted literals
+    out = []
+    in_str = False
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "'":
+            out.append(ch)
+            if in_str and i + 1 < len(s) and s[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_str = not in_str
+        elif ch == "?" and not in_str:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class _PgCursor:
+    def __init__(self, cur):
+        self._cur = cur
+        self.rowcount = cur.rowcount
+        self.lastrowid = None
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        return _DualRow(row) if row is not None else None
+
+    def fetchall(self):
+        return [_DualRow(r) for r in self._cur.fetchall()]
+
+    def __iter__(self):
+        for r in self._cur:
+            yield _DualRow(r)
+
+
+class _PgConn:
+    """Thin psycopg2 wrapper matching sqlite3.Connection's execute/executemany interface."""
+
+    is_pg = True
+
+    def __init__(self, raw):
+        self._raw = raw
+        self._raw.autocommit = True
+
+    def execute(self, sql, params=()):
+        import psycopg2.extras
+        cur = self._raw.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        pg_sql = _translate_pg_sql(sql)
+        cur.execute(pg_sql, tuple(params) if params else None)
+        return _PgCursor(cur)
+
+    def executemany(self, sql, seq):
+        import psycopg2.extras
+        cur = self._raw.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        pg_sql = _translate_pg_sql(sql)
+        cur.executemany(pg_sql, [tuple(p) for p in seq])
+        return _PgCursor(cur)
+
+    def executescript(self, sql):
+        cur = self._raw.cursor()
+        cur.execute(sql)
+
+    def close(self):
+        self._raw.close()
+
+
+def insert_returning_id(con, sql, params, id_col="id"):
+    """Execute an INSERT and return the generated primary key on both PostgreSQL and SQLite."""
+    if getattr(con, "is_pg", False):
+        cur = con.execute(sql.rstrip(";") + f" RETURNING {id_col}", params)
+        return cur.fetchone()[0]
+    cur = con.execute(sql, params)
+    return cur.lastrowid
+
+
 def get_db():
     if "db" not in g:
-        # isolation_level=None -> autocommit; write routes open BEGIN IMMEDIATE themselves
-        con = sqlite3.connect(current_app.config["DATABASE"], isolation_level=None, timeout=10)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA foreign_keys = ON")
-        con.execute("PRAGMA journal_mode = WAL")
-        con.execute("PRAGMA synchronous = FULL")
-        g.db = con
+        url = database_url()
+        if url:
+            import psycopg2
+            raw = psycopg2.connect(url)
+            g.db = _PgConn(raw)
+        else:
+            # isolation_level=None -> autocommit; write routes open BEGIN IMMEDIATE themselves
+            con = sqlite3.connect(current_app.config["DATABASE"], isolation_level=None, timeout=10)
+            con.row_factory = sqlite3.Row
+            con.execute("PRAGMA foreign_keys = ON")
+            con.execute("PRAGMA journal_mode = WAL")
+            con.execute("PRAGMA synchronous = FULL")
+            g.db = con
     return g.db
 
 
@@ -35,13 +165,41 @@ def close_db(_exc=None):
         con.close()
 
 
+def _pg_schema_from_file(path):
+    with open(path, encoding="utf-8") as fh:
+        lines = []
+        for line in fh:
+            if line.strip().upper().startswith("PRAGMA "):
+                continue
+            lines.append(line)
+    sql = "".join(lines)
+    sql = re.sub(r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b", "SERIAL PRIMARY KEY", sql, flags=re.IGNORECASE)
+    sql = re.sub(r"\bCOLLATE\s+NOCASE\b", "", sql, flags=re.IGNORECASE)
+    return sql
+
+
 def init_db(seed=True):
     con = get_db()
     schema = os.path.join(os.path.dirname(__file__), "schema.sql")
-    with open(schema, encoding="utf-8") as fh:
-        con.executescript(fh.read())
+    if getattr(con, "is_pg", False):
+        con.executescript(_pg_schema_from_file(schema))
+    else:
+        with open(schema, encoding="utf-8") as fh:
+            con.executescript(fh.read())
     if seed:
         seed_db(con)
+
+
+def ensure_schema():
+    """Initialize schema + seed data if the target database is empty."""
+    if is_postgres():
+        con = get_db()
+        row = con.execute("SELECT to_regclass('public.users')").fetchone()
+        if row is None or row[0] is None:
+            init_db()
+    else:
+        if not os.path.exists(current_app.config["DATABASE"]):
+            init_db()
 
 
 def generate_afternoon_slots(start_hhmm="12:20", end_hhmm="13:00", step_mins=10):
@@ -77,7 +235,6 @@ def seed_db(con):
     )
 
     menu = [
-        # name, category, price, prep, stock, available, veg, description
         ("Mini Meals Combo", "Meals", 85, 6, 28, 1, 1, "Sambar rice, curd rice, poriyal, papad & sweet"),
         ("Ghee Masala Dosa", "Tiffin", 60, 5, 24, 1, 1, "Crispy roast dosa with potato masala & 2 chutneys"),
         ("Chicken Biryani Bowl", "Meals", 120, 4, 6, 1, 0, "Seeraga samba biryani with onion raita & salna"),

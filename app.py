@@ -27,15 +27,22 @@ MAX_TOPUP = 500
 
 
 def _secret_key():
-    if os.environ.get("SECRET_KEY"):
-        return os.environ["SECRET_KEY"]
+    env_key = (os.environ.get("SECRET_KEY") or "").strip()
+    if env_key:
+        return env_key
     path = os.path.join(BASE_DIR, "instance", "secret.key")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if not os.path.exists(path):
-        with open(path, "w") as fh:
-            fh.write(secrets.token_hex(32))
-    with open(path) as fh:
-        return fh.read().strip()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not os.path.exists(path):
+            with open(path, "w") as fh:
+                fh.write(secrets.token_hex(32))
+        with open(path) as fh:
+            key = fh.read().strip()
+            if key:
+                return key
+    except OSError:
+        pass
+    return secrets.token_hex(32)
 
 
 app = Flask(__name__)
@@ -339,7 +346,7 @@ def login():
     login_id = (request.form.get("login_id") or "").strip()
     password = request.form.get("password") or ""
     remember = request.form.get("remember") == "1"
-    row = db.get_db().execute("SELECT * FROM users WHERE login_id=?", (login_id,)).fetchone()
+    row = db.get_db().execute("SELECT * FROM users WHERE LOWER(login_id)=LOWER(?)", (login_id,)).fetchone()
     if row is None or not check_password_hash(row["password_hash"], password):
         flash("Register number / username or password is incorrect.", "err")
         return render_template("login.html", active=None, schedule=sched), 401
@@ -371,7 +378,7 @@ def register():
         flash("Passwords do not match. Please enter the same password twice.", "err")
         return render_template("register.html", active=None), 400
     con = db.get_db()
-    if con.execute("SELECT 1 FROM users WHERE login_id=?", (login_id,)).fetchone() is not None:
+    if con.execute("SELECT 1 FROM users WHERE LOWER(login_id)=LOWER(?)", (login_id,)).fetchone() is not None:
         flash("That register number / username is already registered.", "err")
         return render_template("register.html", active=None), 409
     n = con.execute(
@@ -783,10 +790,11 @@ def api_admin_summary():
     con = db.get_db()
     ensure_today_slots(con)
     settings = get_settings(con)
-    k = con.execute("SELECT SUM(status != 'cancelled') n, "
-                    "COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END),0) rev, "
-                    "SUM(status='ready') ready, SUM(status='picked_up') done, "
-                    "SUM(status IN ('pending','preparing')) cooking FROM orders").fetchone()
+    k = con.execute("SELECT COUNT(CASE WHEN status != 'cancelled' THEN 1 END) AS n, "
+                    "COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END),0) AS rev, "
+                    "COUNT(CASE WHEN status='ready' THEN 1 END) AS ready, "
+                    "COUNT(CASE WHEN status='picked_up' THEN 1 END) AS done, "
+                    "COUNT(CASE WHEN status IN ('pending','preparing') THEN 1 END) AS cooking FROM orders").fetchone()
     total = k["n"] or 0
     slots = fetch_slots_with_counts(con, "s.slot_date >= ?", (db.today_iso(),))
     menu = con.execute("SELECT * FROM menu_items ORDER BY category, dish_name").fetchall()
@@ -843,7 +851,7 @@ def api_admin_create_kitchen():
     if not name or not login_id or len(password) < 4:
         raise ApiError("Enter staff name, username, and a password (at least 4 characters).")
     con = db.get_db()
-    if con.execute("SELECT 1 FROM users WHERE login_id=?", (login_id,)).fetchone() is not None:
+    if con.execute("SELECT 1 FROM users WHERE LOWER(login_id)=LOWER(?)", (login_id,)).fetchone() is not None:
         raise ApiError("That username is already taken.", 409)
     n = con.execute(
         "SELECT COALESCE(MAX(CAST(SUBSTR(user_id,5) AS INTEGER)),1000)+1 FROM users "
@@ -880,7 +888,7 @@ def api_admin_verify():
     if not token:
         raise ApiError("Scan a QR pass or type an order ID first.")
     con = db.get_db()
-    row = con.execute("SELECT order_id, status FROM orders WHERE qr_token=? OR order_id=? COLLATE NOCASE",
+    row = con.execute("SELECT order_id, status FROM orders WHERE qr_token=? OR LOWER(order_id)=LOWER(?)",
                       (token, token)).fetchone()
     if row is None:
         raise ApiError("No order matches that QR token or ID.", 404)
@@ -912,12 +920,14 @@ def api_admin_menu_create():
     veg = 1 if data.get("veg", True) else 0
     is_available = 1 if data.get("is_available", True) else 0
     con = db.get_db()
-    cur = con.execute(
+    new_id = db.insert_returning_id(
+        con,
         "INSERT INTO menu_items (dish_name,category,price,prep_mins,stock_qty,is_available,veg,description)"
         " VALUES (?,?,?,?,?,?,?,?)",
         (dish_name, category, price, prep_mins, stock_qty, is_available, veg, description),
+        "item_id",
     )
-    row = con.execute("SELECT * FROM menu_items WHERE item_id=?", (cur.lastrowid,)).fetchone()
+    row = con.execute("SELECT * FROM menu_items WHERE item_id=?", (new_id,)).fetchone()
     return jsonify(item=menu_json(row)), 201
 
 
@@ -993,11 +1003,13 @@ def api_admin_slot_create():
         (slot_date, start_time, end_time),
     ).fetchone():
         raise ApiError("A slot for that date and time already exists.", 409)
-    cur = con.execute(
+    new_id = db.insert_returning_id(
+        con,
         "INSERT INTO time_slots (slot_date, start_time, end_time, max_orders, is_active) VALUES (?,?,?,?,?)",
         (slot_date, start_time, end_time, max_orders, is_active),
+        "id",
     )
-    row = fetch_slots_with_counts(con, "s.id = ?", (cur.lastrowid,))[0]
+    row = fetch_slots_with_counts(con, "s.id = ?", (new_id,))[0]
     return jsonify(slot=slot_json(row, settings)), 201
 
 
@@ -1090,10 +1102,9 @@ def api_admin_settings():
     return jsonify(settings=schedule_json(updated))
 
 
-# Create the database automatically on first run
+# Create the database schema automatically on first run
 with app.app_context():
-    if not os.path.exists(app.config["DATABASE"]):
-        db.init_db()
+    db.ensure_schema()
 
 if __name__ == "__main__":
     app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=int(os.environ.get("PORT", 5000)))
