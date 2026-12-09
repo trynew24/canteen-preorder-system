@@ -134,7 +134,7 @@ on("settings-form", "submit", async (e) => {
 on("gen-slots-btn", "click", async () => {
   try {
     const d = await api("/api/admin/slots/generate", {});
-    toast(d.created ? `Added ${d.created} new 0/15 slot(s).` : "All 15-min slots already exist.");
+    toast(d.created ? `Added ${d.created} new 0/15 slot(s).` : "All 10-min slots already exist.");
     refresh();
   } catch (err) { toast(err.message, true); }
 });
