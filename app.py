@@ -400,11 +400,21 @@ def desk_page():
     return render_template("desk.html", active="desk")
 
 
+def _desk_name(user):
+    """'Desk N' for a collecting-desk login (desk1 -> 'Desk 1'); None for admins."""
+    if user["role"] != "desk":
+        return None
+    m = re.fullmatch(r"desk(\d+)", (user["login_id"] or "").strip().lower())
+    return "Desk %d" % int(m.group(1)) if m else None
+
+
 @app.get("/api/desk/ready")
 @login_required("desk", "admin")
 def api_desk_ready():
-    ready = fetch_orders("o.status='ready'", order="s.slot_date, s.start_time, o.created_at")
-    picked_up = fetch_orders("o.status='picked_up'", order="o.collected_at DESC")[:20]
+    desk = _desk_name(g.user)
+    extra, params = ("", ()) if desk is None else (" AND o.pickup_desk=?", (desk,))
+    ready = fetch_orders("o.status='ready'" + extra, params, order="s.slot_date, s.start_time, o.created_at")
+    picked_up = fetch_orders("o.status='picked_up'" + extra, params, order="o.collected_at DESC")[:20]
     return jsonify(ready=ready, picked_up=picked_up)
 
 
@@ -862,10 +872,13 @@ def api_admin_verify():
     if not token:
         raise ApiError("Scan a QR pass or type an order ID first.")
     con = db.get_db()
-    row = con.execute("SELECT order_id, status FROM orders WHERE qr_token=? OR LOWER(order_id)=LOWER(?)",
+    row = con.execute("SELECT order_id, status, pickup_desk FROM orders WHERE qr_token=? OR LOWER(order_id)=LOWER(?)",
                       (token, token)).fetchone()
     if row is None:
         raise ApiError("No order matches that QR token or ID.", 404)
+    desk = _desk_name(g.user)
+    if desk is not None and row["pickup_desk"] != desk:
+        raise ApiError("%s is for %s, not %s." % (row["order_id"], row["pickup_desk"], desk), 403)
     if row["status"] == "picked_up":
         raise ApiError("%s was already picked up. Duplicate scan blocked." % row["order_id"], 409)
     if row["status"] == "cancelled":
