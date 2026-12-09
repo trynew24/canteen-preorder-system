@@ -17,7 +17,7 @@ CREATE TABLE canteen_settings (
   afternoon_start    TEXT NOT NULL DEFAULT '12:20',
   afternoon_end      TEXT NOT NULL DEFAULT '13:00',
   slot_minutes       INTEGER NOT NULL DEFAULT 10 CHECK (slot_minutes > 0),
-  default_max_orders INTEGER NOT NULL DEFAULT 15 CHECK (default_max_orders > 0),
+  default_max_orders INTEGER NOT NULL DEFAULT 50 CHECK (default_max_orders > 0),
   enforce_cutoff     INTEGER NOT NULL DEFAULT 1
 );
 

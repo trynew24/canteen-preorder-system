@@ -3,11 +3,6 @@
 {% block content %}
 <section class="login single">
   <div class="login-card">
-    <div class="notice-banner">
-      <strong>Order window:</strong> {{ schedule.order_start_label }} – {{ schedule.order_end_label }} only ·
-      <strong>Kitchen opens:</strong> {{ schedule.kitchen_open_label }} ·
-      <strong>Distribution:</strong> {{ schedule.start_label }} – {{ schedule.end_label }}
-    </div>
     <h2>Sign in</h2>
     <p class="muted">Students use their register number. Staff use their username.</p>
     {% for cat, m in get_flashed_messages(with_categories=true) %}

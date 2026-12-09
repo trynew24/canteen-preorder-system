@@ -1,11 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Order food · CPT Canteen{% endblock %}
 {% block content %}
-<div class="notice-banner" id="afternoon-banner">
-  <strong>Order time:</strong> {{ schedule.order_start_label }} – {{ schedule.order_end_label }} only ·
-  <strong>Kitchen opens:</strong> {{ schedule.kitchen_open_label }} ·
-  <strong>Distribution &amp; pickup:</strong> {{ schedule.start_label }} – {{ schedule.end_label }}
-</div>
 <div class="grid-2">
   <section>
     <div class="section-head"><h2>Menu</h2><span class="muted" id="menu-count"></span></div>
@@ -26,9 +21,9 @@
       <div class="row total"><span>Total</span><strong id="cart-total">₹0</strong></div>
     </div>
     <div class="panel">
-      <h3>Afternoon pickup slot</h3>
+      <h3>Pickup slot</h3>
       <div class="slot-grid" id="slot-grid"></div>
-      <p class="empty hidden" id="no-slots-msg" style="margin-top:8px">No active afternoon pickup slots remain for today ({{ schedule.start_label }} – {{ schedule.end_label }}).</p>
+      <p class="empty hidden" id="no-slots-msg" style="margin-top:8px">No active pickup slots available right now.</p>
     </div>
     <div class="panel">
       <h3>Payment</h3>

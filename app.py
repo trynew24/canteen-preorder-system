@@ -150,7 +150,7 @@ def get_settings(con):
     if row is None:
         con.execute(
             "INSERT INTO canteen_settings (id, order_start, order_end, kitchen_open, afternoon_start, afternoon_end, slot_minutes, default_max_orders, enforce_cutoff)"
-            " VALUES (1, '09:00', '12:00', '10:30', '12:20', '13:00', 10, 15, 1)"
+            " VALUES (1, '09:00', '12:00', '10:30', '12:20', '13:00', 10, 50, 1)"
         )
         row = con.execute("SELECT * FROM canteen_settings WHERE id=1").fetchone()
     return row
@@ -160,11 +160,8 @@ def format_time_12h(hhmm):
     return datetime.strptime(hhmm, "%H:%M").strftime("%I:%M %p").lstrip("0")
 
 
-def ordering_window_open(settings):
-    if not settings["enforce_cutoff"]:
-        return True
-    now_hhmm = datetime.now().strftime("%H:%M")
-    return settings["order_start"] <= now_hhmm <= settings["order_end"]
+def ordering_window_open(_settings=None):
+    return True
 
 
 def schedule_json(settings):
@@ -181,8 +178,8 @@ def schedule_json(settings):
         "end_label": format_time_12h(settings["afternoon_end"]),
         "slot_minutes": settings["slot_minutes"],
         "default_max_orders": settings["default_max_orders"],
-        "enforce_cutoff": bool(settings["enforce_cutoff"]),
-        "is_order_open": ordering_window_open(settings),
+        "enforce_cutoff": False,
+        "is_order_open": True,
     }
 
 
@@ -206,49 +203,26 @@ def _valid_date(val):
         return False
 
 
-def slot_within_afternoon(start_time, end_time, settings):
-    return (
-        _valid_hhmm(start_time)
-        and _valid_hhmm(end_time)
-        and start_time < end_time
-        and start_time >= settings["afternoon_start"]
-        and end_time <= settings["afternoon_end"]
-    )
+def slot_within_afternoon(start_time, end_time, _settings=None):
+    return _valid_hhmm(start_time) and _valid_hhmm(end_time) and start_time < end_time
 
 
-def slot_is_expired(r, _settings=None):
-    today = db.today_iso()
-    if r["slot_date"] < today:
-        return True
-    if r["slot_date"] == today:
-        now_hhmm = datetime.now().strftime("%H:%M")
-        return now_hhmm >= r["end_time"]
+def slot_is_expired(_r, _settings=None):
     return False
 
 
-def close_expired_slots(con):
-    today = db.today_iso()
-    now_hhmm = datetime.now().strftime("%H:%M")
-    con.execute(
-        "UPDATE time_slots SET is_active=0 WHERE is_active=1 AND (slot_date < ? OR (slot_date=? AND end_time <= ?))",
-        (today, today, now_hhmm),
-    )
-
-
 def ensure_today_slots(con):
-    close_expired_slots(con)
     today = db.today_iso()
     has_today = con.execute("SELECT 1 FROM time_slots WHERE slot_date=? LIMIT 1", (today,)).fetchone()
     if has_today is None:
         settings = get_settings(con)
-        now_hhmm = datetime.now().strftime("%H:%M")
         pairs = db.generate_afternoon_slots(
             settings["afternoon_start"], settings["afternoon_end"], settings["slot_minutes"]
         )
         con.executemany(
             "INSERT OR IGNORE INTO time_slots (slot_date, start_time, end_time, max_orders, is_active)"
-            " VALUES (?,?,?,?,?)",
-            [(today, s, e, settings["default_max_orders"], 0 if e <= now_hhmm else 1) for s, e in pairs],
+            " VALUES (?,?,?,?,1)",
+            [(today, s, e, settings["default_max_orders"]) for s, e in pairs],
         )
 
 
@@ -996,8 +970,7 @@ def api_admin_slot_create():
             % (settings["afternoon_start"], settings["afternoon_end"])
         )
     max_orders = to_int(data.get("max_orders", settings["default_max_orders"]), "Max orders", 1, 200)
-    now_hhmm = datetime.now().strftime("%H:%M")
-    is_active = 0 if (slot_date < db.today_iso() or (slot_date == db.today_iso() and end_time <= now_hhmm)) else (1 if data.get("is_active", True) else 0)
+    is_active = 1 if data.get("is_active", True) else 0
     if con.execute(
         "SELECT 1 FROM time_slots WHERE slot_date=? AND start_time=? AND end_time=?",
         (slot_date, start_time, end_time),
@@ -1052,7 +1025,6 @@ def api_admin_slots_generate():
     con = db.get_db()
     settings = get_settings(con)
     today = db.today_iso()
-    now_hhmm = datetime.now().strftime("%H:%M")
     pairs = db.generate_afternoon_slots(
         settings["afternoon_start"], settings["afternoon_end"], settings["slot_minutes"]
     )
@@ -1060,8 +1032,8 @@ def api_admin_slots_generate():
     for s, e in pairs:
         cur = con.execute(
             "INSERT OR IGNORE INTO time_slots (slot_date, start_time, end_time, max_orders, is_active)"
-            " VALUES (?,?,?,?,?)",
-            (today, s, e, settings["default_max_orders"], 0 if e <= now_hhmm else 1),
+            " VALUES (?,?,?,?,1)",
+            (today, s, e, settings["default_max_orders"]),
         )
         created += cur.rowcount
     rows = fetch_slots_with_counts(con, "s.slot_date >= ?", (today,))
@@ -1092,12 +1064,11 @@ def api_admin_settings():
     )
     updated = get_settings(con)
     today = db.today_iso()
-    now_hhmm = datetime.now().strftime("%H:%M")
     for s, e in db.generate_afternoon_slots(updated["afternoon_start"], updated["afternoon_end"], updated["slot_minutes"]):
         con.execute(
             "INSERT OR IGNORE INTO time_slots (slot_date, start_time, end_time, max_orders, is_active)"
-            " VALUES (?,?,?,?,?)",
-            (today, s, e, updated["default_max_orders"], 0 if e <= now_hhmm else 1),
+            " VALUES (?,?,?,?,1)",
+            (today, s, e, updated["default_max_orders"]),
         )
     return jsonify(settings=schedule_json(updated))
 

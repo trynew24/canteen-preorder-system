@@ -220,7 +220,7 @@ def seed_db(con):
 
     con.execute(
         "INSERT INTO canteen_settings (id, order_start, order_end, kitchen_open, afternoon_start, afternoon_end, slot_minutes, default_max_orders, enforce_cutoff)"
-        " VALUES (1, '09:00', '12:00', '10:30', '12:20', '13:00', 10, 15, 1)"
+        " VALUES (1, '09:00', '12:00', '10:30', '12:20', '13:00', 10, 50, 1)"
     )
 
     users = (
@@ -252,5 +252,5 @@ def seed_db(con):
     slot_pairs = generate_afternoon_slots("12:20", "13:00", 10)
     con.executemany(
         "INSERT INTO time_slots (slot_date, start_time, end_time, max_orders, is_active) VALUES (?,?,?,?,1)",
-        [(today, s, e, 15) for s, e in slot_pairs],
+        [(today, s, e, 50) for s, e in slot_pairs],
     )

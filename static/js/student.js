@@ -77,13 +77,9 @@ async function loadSlots() {
   const noSlotsMsg = $("no-slots-msg");
   const payBtn = $("pay-btn");
 
-  if (!d.order_open) {
+  if (!d.slots.length || bookableCount === 0) {
     noSlotsMsg.classList.remove("hidden");
-    noSlotsMsg.textContent = `Ordering is open from ${d.schedule.order_start_label} to ${d.schedule.order_end_label} only. Distribution is ${d.schedule.start_label} – ${d.schedule.end_label}.`;
-    S.slotId = null;
-  } else if (!d.slots.length || bookableCount === 0) {
-    noSlotsMsg.classList.remove("hidden");
-    noSlotsMsg.textContent = `No active distribution slots remain for today (${d.schedule.start_label} – ${d.schedule.end_label}).`;
+    noSlotsMsg.textContent = "No active pickup slots available right now.";
     S.slotId = null;
   } else {
     noSlotsMsg.classList.add("hidden");
@@ -91,16 +87,16 @@ async function loadSlots() {
 
   $("slot-grid").innerHTML = d.slots.map((s) => {
     const pct = Math.round((100 * s.booked_count) / s.max_orders);
-    const label = s.is_expired ? "Closed" : s.is_full ? "Full" : `${s.spots_left} spots left`;
+    const label = s.is_full ? "Full" : `${s.spots_left} spots left`;
     const badgeCls = s.is_full ? "full" : pct >= 80 ? "warn" : "";
-    const canPick = d.order_open && s.is_bookable;
+    const canPick = s.is_bookable;
     return `<button type="button" class="slot ${String(s.id) === String(S.slotId) ? "sel" : ""}" data-slot="${esc(s.id)}" ${canPick ? "" : "disabled"}>
       <b>${esc(s.start_time)}–${esc(s.end_time)}</b>
       <small>${s.is_full ? '<span class="badge out">Full</span>' : esc(label)}</small>
       <div class="bar"><i class="${badgeCls}" style="width:${Math.min(pct, 100)}%"></i></div></button>`;
   }).join("");
   renderCart();
-  if (!d.order_open || bookableCount === 0) payBtn.disabled = true;
+  if (bookableCount === 0) payBtn.disabled = true;
 }
 
 function setWallet(n) {

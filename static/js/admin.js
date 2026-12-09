@@ -6,7 +6,7 @@ function renderKpis(k) {
     [k.total_orders, "Total orders"],
     ["₹" + k.revenue, "Cashless revenue"],
     [k.ready, "Ready for pickup"],
-    [k.handover_pct + "%", `Handed over (${k.collected} of ${k.total_orders}). Target: under 10 s per scan`],
+    [k.handover_pct + "%", `Handed over (${k.picked_up} of ${k.total_orders}). Target: under 10 s per scan`],
   ].map(([v, l]) => `<div class="kpi"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join("");
 }
 
@@ -87,19 +87,8 @@ async function refresh() {
     const d = await api("/api/admin/summary");
     renderKpis(d.kpis);
     renderRecent(d.recent);
-    if (!$a("new-slot-date").value) {
+    if ($a("new-slot-date") && !$a("new-slot-date").value) {
       $a("new-slot-date").value = new Date().toISOString().slice(0, 10);
-    }
-    const editingSettings = document.activeElement && document.activeElement.matches(
-      "#set-order-start, #set-order-end, #set-kitchen-open, #set-start, #set-end, #set-cutoff"
-    );
-    if (!editingSettings && d.settings) {
-      if ($a("set-order-start")) $a("set-order-start").value = d.settings.order_start;
-      if ($a("set-order-end")) $a("set-order-end").value = d.settings.order_end;
-      if ($a("set-kitchen-open")) $a("set-kitchen-open").value = d.settings.kitchen_open;
-      $a("set-start").value = d.settings.afternoon_start;
-      $a("set-end").value = d.settings.afternoon_end;
-      $a("set-cutoff").checked = !!d.settings.enforce_cutoff;
     }
     const editing = document.activeElement && document.activeElement.matches(
       "input[data-stock], input[data-cap], input[data-wallet-amt], input[data-menu-field], select[data-menu-field]"

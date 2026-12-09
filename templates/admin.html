@@ -14,22 +14,15 @@
     <div id="verify-result" class="verify-result" aria-live="polite"></div>
   </section>
   <section class="panel">
-    <h3>Afternoon slots &amp; schedule</h3>
-    <form id="settings-form" class="inline-ctrl" style="flex-wrap:wrap;margin-bottom:10px">
-      <label style="margin:0">Order <input id="set-order-start" type="time" value="09:00" style="width:105px;padding:4px 6px"></label>
-      <label style="margin:0">to <input id="set-order-end" type="time" value="12:00" style="width:105px;padding:4px 6px"></label>
-      <label style="margin:0">Kitchen <input id="set-kitchen-open" type="time" value="10:30" style="width:105px;padding:4px 6px"></label>
-      <label style="margin:0">Dist. <input id="set-start" type="time" value="12:20" style="width:105px;padding:4px 6px"></label>
-      <label style="margin:0">to <input id="set-end" type="time" value="13:00" style="width:105px;padding:4px 6px"></label>
-      <label class="checkbox" style="margin:0"><input id="set-cutoff" type="checkbox" checked> Enforce window</label>
-      <button class="btn btn-quiet btn-sm" type="submit">Save hours</button>
-      <button class="btn btn-primary btn-sm" id="gen-slots-btn" type="button">Generate slots</button>
-    </form>
+    <h3>Pickup slots</h3>
+    <div class="inline-ctrl" style="flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn btn-primary btn-sm" id="gen-slots-btn" type="button">Generate 0/50 slots</button>
+    </div>
     <form id="add-slot-form" class="inline-ctrl" style="flex-wrap:wrap;margin-bottom:12px">
       <input id="new-slot-date" type="date" required style="padding:4px 6px" aria-label="Slot date">
-      <input id="new-slot-start" type="time" value="12:00" required style="padding:4px 6px" aria-label="Slot start">
-      <input id="new-slot-end" type="time" value="12:15" required style="padding:4px 6px" aria-label="Slot end">
-      <input id="new-slot-max" type="number" min="1" max="200" value="15" required style="width:68px;padding:4px 6px" aria-label="Max orders">
+      <input id="new-slot-start" type="time" value="12:20" required style="padding:4px 6px" aria-label="Slot start">
+      <input id="new-slot-end" type="time" value="12:30" required style="padding:4px 6px" aria-label="Slot end">
+      <input id="new-slot-max" type="number" min="1" max="200" value="50" required style="width:68px;padding:4px 6px" aria-label="Max orders">
       <button class="btn btn-primary btn-sm" type="submit">Add slot</button>
     </form>
     <div id="slot-load"></div>
